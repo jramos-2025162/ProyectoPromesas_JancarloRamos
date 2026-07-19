@@ -112,8 +112,9 @@ async function moduloProductos() {
         console.log("1. Listar Productos");
         console.log("2. Agregar Producto");
         console.log("3. Buscar Producto");
-        console.log("4. Eliminar Producto");
-        console.log("5. Volver");
+        console.log("4. Actualizar Producto");
+        console.log("5. Eliminar Producto");
+        console.log("6. Volver");
         op = Number(await rl.question("Seleccione una opción: "));
 
         switch (op) {
@@ -138,11 +139,35 @@ async function moduloProductos() {
                 p ? console.table([p]) : console.log("No encontrado.");
                 break;
             case 4:
+                try {
+                    const id = await rl.question("Id del Producto a actualizar: ");
+                    const existe = await productoService.buscar(id);
+
+                    if (!existe) {
+                        console.log("El producto no existe.");
+                        break;
+                    }
+
+                    console.log(`Producto encontrado: ${existe.nombre} (Precio: ${existe.precio}, Stock: ${existe.stock})`);
+                    const nombre = await rl.question("Nuevo Nombre (o Enter para mantener): ") || existe.nombre;
+
+                    const precioInput = await rl.question("Nuevo Precio (o Enter para mantener): ");
+                    const precio = precioInput ? Number(precioInput) : existe.precio;
+
+                    const stockInput = await rl.question("Nuevo Stock (o Enter para mantener): ");
+                    const stock = stockInput ? Number(stockInput) : existe.stock;
+
+                    await productoService.actualizar({ id, nombre, precio, stock });
+                } catch (e: any) {
+                    console.log(`\nHubo un error: ${e.message}`);
+                }
+                break;
+            case 5:
                 const idE = await rl.question("Id a eliminar: ");
                 await productoService.eliminar(idE);
                 break;
         }
-    } while (op !== 5);
+    } while (op !== 6);
 }
 
 async function moduloPedidos() {
@@ -152,7 +177,9 @@ async function moduloPedidos() {
         console.log("1. Listar Pedidos");
         console.log("2. Crear Pedidos");
         console.log("3. Eliminar Pedido");
-        console.log("4. Volver");
+        console.log("4. Actualizar Pedido");
+        console.log("5. Buscar Pedido");
+        console.log("6. Volver");
         op = Number(await rl.question("Seleccione una opción: "));
 
         switch (op) {
@@ -160,28 +187,100 @@ async function moduloPedidos() {
                 console.table(await pedidoService.listar());
                 break;
             case 2:
-                const id = await rl.question("Id del Pedido: ");
-                const usuarioId = await rl.question("Id del Usuario comprador: ");
-                const productoId = await rl.question("Id del Producto a comprar: ");
-                const cantidad = Number(await rl.question("Cantidad: "));
+                try {
+                    const id = await rl.question("Id del Pedido: ");
+                    const usuarioId = await rl.question("Id del Usuario comprador: ");
+                    const productoId = await rl.question("Id del Producto a comprar: ");
+                    const cantidad = Number(await rl.question("Cantidad: "));
 
-                const prodInfo = await productoService.buscar(productoId);
-                if (!prodInfo) {
-                    console.log("El producto no existe. Pedido cancelado.");
-                    break;
+                    const prodInfo = await productoService.buscar(productoId);
+                    if (!prodInfo) {
+                        console.log("El producto no existe. Pedido cancelado.");
+                        break;
+                    }
+
+                    if (isNaN(cantidad) || cantidad <= 0) {
+                        console.log("La cantidad debe ser un número positivo.");
+                        break;
+                    }
+
+                    const total = prodInfo.precio * cantidad;
+                    await pedidoService.agregar({
+                        id, usuarioId, total,
+                        productos: [{ productoId, cantidad }],
+                        fecha: new Date().toLocaleDateString()
+                    });
+                } catch (e: any) {
+                    console.log(`Hubo un error: ${e.message}`);
                 }
-
-                const total = prodInfo.precio * cantidad;
-                await pedidoService.agregar({
-                    id, usuarioId, total,
-                    productos: [{ productoId, cantidad }],
-                    fecha: new Date().toLocaleDateString()
-                });
                 break;
             case 3:
-                const idE = await rl.question("Id del pedido a cancelar: ");
-                await pedidoService.eliminar(idE);
+                try {
+                    const idE = await rl.question("Id del pedido a cancelar: ");
+                    await pedidoService.eliminar(idE);
+                } catch (e: any) {
+                    console.log(`Error: ${e.message}`);
+                }
+                break;
+            case 4:
+                try {
+                    const idAct = await rl.question("Id del Pedido a modificar: ");
+                    const pedidos = await pedidoService.listar();
+                    const existePedido = pedidos.find(p => p.id === idAct);
+
+                    if (!existePedido) {
+                        console.log("El pedido no existe.");
+                        break;
+                    }
+
+                    const primerProducto = existePedido.productos[0];
+                    console.log(`Pedido encontrado. Cantidad actual: ${primerProducto.cantidad}`);
+
+                    const nuevaCantidadInput = await rl.question("Nueva Cantidad (o Enter para mantener): ");
+                    const nuevaCantidad = nuevaCantidadInput ? Number(nuevaCantidadInput) : primerProducto.cantidad;
+
+                    if (isNaN(nuevaCantidad) || nuevaCantidad <= 0) {
+                        console.log("La cantidad debe ser un número positivo.");
+                        break;
+                    }
+                    const prodDatos = await productoService.buscar(primerProducto.productoId);
+                    if (!prodDatos) {
+                        console.log("Hubo un error al recuperar los datos del producto.");
+                        break;
+                    }
+
+                    const nuevoTotal = prodDatos.precio * nuevaCantidad;
+
+                    await pedidoService.actualizar({
+                        ...existePedido,
+                        total: nuevoTotal,
+                        productos: [{ productoId: primerProducto.productoId, cantidad: nuevaCantidad }]
+                    });
+                } catch (e: any) {
+                    console.log(`Hubo un error: ${e.message}`);
+                }
+                break;
+            case 5:
+                try {
+                    const idBusc = await rl.question("Id del pedido a buscar: ");
+                    const pedidos = await pedidoService.listar();
+                    const pedidoEncontrado = pedidos.find(p => p.id === idBusc);
+
+                    if (!pedidoEncontrado) {
+                        console.log("Pedido no encontrado.");
+                    } else {
+                        console.log("\nInformación del Pedido");
+                        console.log(`ID: ${pedidoEncontrado.id}`);
+                        console.log(`Comprador (Usuario ID): ${pedidoEncontrado.usuarioId}`);
+                        console.log(`Fecha: ${pedidoEncontrado.fecha}`);
+                        console.log(`Total: $${pedidoEncontrado.total}`);
+                        console.log("Productos:");
+                        console.table(pedidoEncontrado.productos);
+                    }
+                } catch (e: any) {
+                    console.log(`Hubo un error: ${e.message}`);
+                }
                 break;
         }
-    } while (op !== 4);
+    } while (op !== 6);
 }

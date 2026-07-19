@@ -28,6 +28,25 @@ export class PedidoService {
         return pedidos.find(p => p.id === id);
     }
 
+    async actualizar(pedido: Pedido): Promise<void> {
+        try {
+            const pedidos = await this.repository.obtenerPedidos();
+            const index = pedidos.findIndex(p => p.id === pedido.id);
+
+            if (index === -1) {
+                console.log(`El pedido con id ${pedido.id} no existe`);
+                return;
+            }
+
+            pedidos[index] = pedido;
+            await this.repository.guardarPedidos(pedidos);
+            console.log("Pedido actualizado correctamente");
+        } catch (error) {
+            console.log("Hubo un error al actualizar el pedido:");
+            throw error;
+        }
+    }
+
     async eliminar(id: string): Promise<void> {
         try {
             const pedidos = await this.repository.obtenerPedidos();
